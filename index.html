@@ -70,7 +70,7 @@
 <body>
 <div id="app" class="side"></div>
 <div id="kortside">
-  <div id="bjaelke"><span class="t" id="bjT"></span><button id="bjRet" style="background:#fff;color:#B91C1C;display:none">Ret</button><button id="bjStop" style="background:rgba(0,0,0,.28);color:#fff;display:none">⏹ Stop</button><button id="bjHjem" style="background:rgba(0,0,0,.28);color:#fff">⌂</button></div>
+  <div id="bjaelke"><span class="t" id="bjT"></span><button id="bjRet" style="background:#fff;color:#B91C1C;display:none">Ret</button><button id="bjStop" style="background:rgba(0,0,0,.28);color:#fff;display:none">⏹ Stop</button><button id="bjHjem" style="background:rgba(0,0,0,.28);color:#fff">⌂</button><button id="bjMenu" aria-label="Menu" style="background:rgba(0,0,0,.28);color:#fff;font-size:18px;padding:5px 12px">☰</button></div>
   <div id="venter">Henter kortet…</div>
   <iframe id="kort" title="Snekort" allow="geolocation; screen-wake-lock"></iframe>
   <div id="laas"><div class="boks">
@@ -88,7 +88,7 @@
 (function () {
   'use strict';
   var API = 'https://script.google.com/macros/s/AKfycbxeMqZuDAsRULdd-Zx0_SBW5E1e_m_0dipHX9VNzfOsLcTtGXFfzhuT-FeR24aCAEEM/exec';
-  var VERSION = '24.12';
+  var VERSION = '25.12';
   var MAKS_KOERSEL_MS = 14 * 3600e3, LAAS_MS = 5 * 60e3, INGEN_FIX_MS = 60e3, INGEN_NET_MS = 120e3;
 
   // ---------- Lager ----------
@@ -263,7 +263,9 @@
     nr: function () { var l = gemtLic(); return l && l.nr ? String(l.nr) : ''; },
     mobil: function () { return true; },          // kortet skjuler ➤ Navigér
     navigate: function () {},
-    home: function () { lukKort(); }
+    home: function () { lukKort(); },
+    menuIBjaelke: function () { return true; },   // ☰ står her i bjælken, til højre for ⌂
+    menuStatus: function (aaben) { document.getElementById('bjMenu').style.background = aaben ? '#2563EB' : 'rgba(0,0,0,.28)'; }
   };
   function aabnKort() {
     var lic = gemtLic();
@@ -304,6 +306,9 @@
   document.getElementById('bjStop').onclick = function () { stopKoersel(); visBjaelke(); };
   document.getElementById('laasStop').onclick = function () { stopKoersel(); visBjaelke(); };
   document.getElementById('bjHjem').onclick = function () { lukKort(); };
+  document.getElementById('bjMenu').onclick = function () {
+    try { var w = document.getElementById('kort').contentWindow; if (w && w.ksMenu) w.ksMenu(); } catch (e) {}
+  };
 
   function visBjaelke() {
     var bj = document.getElementById('bjaelke'), t = document.getElementById('bjT');
