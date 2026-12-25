@@ -97,7 +97,7 @@
 (function () {
   'use strict';
   var API = 'https://script.google.com/macros/s/AKfycbxeMqZuDAsRULdd-Zx0_SBW5E1e_m_0dipHX9VNzfOsLcTtGXFfzhuT-FeR24aCAEEM/exec';
-  var VERSION = '25.12e';
+  var VERSION = '25.12f';
   var MAKS_KOERSEL_MS = 14 * 3600e3, LAAS_MS = 5 * 60e3, INGEN_FIX_MS = 60e3, INGEN_NET_MS = 120e3;
 
   // ---------- Lager ----------
@@ -114,7 +114,8 @@
   }
   var ID = ls('id');
   var q = new URLSearchParams(location.search);
-  if (q.get('inv') && !ls('n') && q.get('inv') !== ls('afvist')) ls('inv', q.get('inv'));
+  // En QR-kode i linket gemmes altid (også hvis telefonen har en nøgle – den kan være slettet ved genaktivering)
+  if (q.get('inv') && q.get('inv') !== ls('afvist')) ls('inv', q.get('inv'));
 
   var UA = navigator.userAgent || '';
   var IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
@@ -150,13 +151,15 @@
   function licens(ekstra) {
     return batteri().then(function (bat) {
       var p = { action: 'licens', d: ID, n: ls('n') || '', model: MODEL, web: 1, appv: VERSION };
-      if (!ls('n')) { p.inv = ls('inv') || ''; p.bn = ls('bn') || ''; p.bf = ls('bf') || ''; }
+      if (ls('inv')) p.inv = ls('inv');                  // serveren bruger kun koden, hvis nøglen ikke gælder
+      if (!ls('n')) { p.bn = ls('bn') || ''; p.bf = ls('bf') || ''; }
       if (bat) { p.bat = bat.p; p.lad = bat.lad; }
       Object.keys(ekstra || {}).forEach(function (k) { p[k] = ekstra[k]; });
       var url = API + '?' + Object.keys(p).map(function (k) { return k + '=' + encodeURIComponent(p[k]); }).join('&');
       return fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); });
     }).then(function (r) {
       if (r && r.n) { ls('n', r.n); ls('inv', null); }
+      else if (r && r.ok) ls('inv', null);                 // nøglen gælder – en gammel kode i linket skal ikke bruges
       if (r && (r.inv === 'noegle' || (r.inv && !ls('inv')))) { ls('n', null); }   // nøglen gælder ikke mere
       LIC = r || null;
       if (r && r.ok) ls('lic', JSON.stringify({ navn: r.navn, farve: r.farve, firma: r.firma, nr: r.nr, test: r.test, m: r.m, t: Date.now() }));
