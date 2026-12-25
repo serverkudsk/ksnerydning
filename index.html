@@ -97,7 +97,7 @@
 (function () {
   'use strict';
   var API = 'https://script.google.com/macros/s/AKfycbxeMqZuDAsRULdd-Zx0_SBW5E1e_m_0dipHX9VNzfOsLcTtGXFfzhuT-FeR24aCAEEM/exec';
-  var VERSION = '25.12f';
+  var VERSION = '25.12g';
   var MAKS_KOERSEL_MS = 14 * 3600e3, LAAS_MS = 5 * 60e3, INGEN_FIX_MS = 60e3, INGEN_NET_MS = 120e3;
 
   // ---------- Lager ----------
@@ -152,6 +152,7 @@
     return batteri().then(function (bat) {
       var p = { action: 'licens', d: ID, n: ls('n') || '', model: MODEL, web: 1, appv: VERSION };
       if (ls('inv')) p.inv = ls('inv');                  // serveren bruger kun koden, hvis nøglen ikke gælder
+      p.sa = STANDALONE ? 1 : 0;                         // åbnet fra hjemmeskærmen (iPhone: kode brugt i Safari kan flyttes hertil)
       if (!ls('n')) { p.bn = ls('bn') || ''; p.bf = ls('bf') || ''; }
       if (bat) { p.bat = bat.p; p.lad = bat.lad; }
       Object.keys(ekstra || {}).forEach(function (k) { p[k] = ekstra[k]; });
