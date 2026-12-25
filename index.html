@@ -97,7 +97,7 @@
 (function () {
   'use strict';
   var API = 'https://script.google.com/macros/s/AKfycbxeMqZuDAsRULdd-Zx0_SBW5E1e_m_0dipHX9VNzfOsLcTtGXFfzhuT-FeR24aCAEEM/exec';
-  var VERSION = '25.12g';
+  var VERSION = '25.12h';
   var MAKS_KOERSEL_MS = 14 * 3600e3, LAAS_MS = 5 * 60e3, INGEN_FIX_MS = 60e3, INGEN_NET_MS = 120e3;
 
   // ---------- Lager ----------
@@ -393,7 +393,7 @@
       if (!ls('inv')) return visSkaerm(hoved(null) + felt('Ingen QR-kode', (LIC && LIC.besked) || 'Bed K Snerydning om en ny QR-kode til din telefon, og scan den.', '#334155') +
         '<div class="lille">Har telefonen været sat op før (appen slettet, Safari-data ryddet eller ny telefon)? ' +
         'Bed om en QR-kode til <b>genaktivering</b> – så får telefonen sin gamle plads tilbage og skal ikke godkendes igen.</div>');
-      if (!STANDALONE && !ls('fortsaet')) return visInstaller();
+      if (!STANDALONE) return visInstaller();
       return visTilmeld();
     }
     // 2) Ikke godkendt endnu
@@ -403,24 +403,40 @@
     }
     if (!lic) return visVenter();
     // 3) Godkendt: forside
-    var k = koerer(), klar = placering !== 'denied';
+    var k = koerer(), ok = !mangler().length, spaer = ok ? '' : ' style="opacity:.4"';
     var h = hoved(lic) + statusFeltHtml();
     sidstFelt = statusFeltHtml();
     if (k) {
-      h += '<button class="k b" data-a="kort">🗺  Åbn snekortet</button><button class="k r" data-a="stop">⏹  Stop kørsel</button>';
+      h += '<button class="k b" data-a="kort"' + spaer + '>🗺  Åbn snekortet</button><button class="k r" data-a="stop">⏹  Stop kørsel</button>';
     } else {
-      h += '<button class="k g" data-a="start"' + (klar ? '' : ' style="opacity:.45"') + '>▶  Start kørsel</button>' +
-           '<button class="k gr" data-a="kort">Se kortet uden kørsel</button>';
+      h += '<button class="k g" data-a="start"' + spaer + '>▶  Start kørsel</button>' +
+           '<button class="k gr" data-a="kort"' + spaer + '>Se kortet uden kørsel</button>';
     }
+    if (!ok) h += '<div class="fejl">Kortet kan først åbnes, når alle punkter herunder er grønne.</div>';
     h += '<div class="tj"><h3>Tjek af telefonen</h3>' +
       linje(true, true, 'Godkendt i Enheder') +
       linje(placering === 'granted', true, 'Adgang til placering', placering === 'granted' ? '' : placering === 'denied' ? 'Sådan' : 'Giv lov', 'plac') +
-      linje(STANDALONE, false, 'Åbnet fra hjemmeskærmen', STANDALONE ? '' : 'Sådan', 'inst') +
-      linje('wakeLock' in navigator, false, 'Skærmen holdes tændt under kørsel') +
-      linje(navigator.onLine, false, 'Internet') + '</div>' +
+      linje(STANDALONE, true, 'Åbnet fra hjemmeskærmen', STANDALONE ? '' : 'Sådan', 'inst') +
+      linje('wakeLock' in navigator, true, 'Skærmen holdes tændt under kørsel' + ('wakeLock' in navigator ? '' : ' – opdatér telefonen')) +
+      linje(navigator.onLine, true, 'Internet') + '</div>' +
       '<button class="k mk" data-a="tjek">🔄  Tjek godkendelse</button>' +
       '<div class="lille">Version ' + VERSION + ' · opdateres af sig selv · ID ' + esc(ID) + '</div>';
     visSkaerm(h);
+  }
+  // Alle punkter i "Tjek af telefonen" skal være grønne, før kortet kan åbnes
+  function mangler() {
+    var m = [];
+    if (placering !== 'granted') m.push('adgang til placering');
+    if (!STANDALONE) m.push('åbn appen fra hjemmeskærmen');
+    if (!('wakeLock' in navigator)) m.push('opdatér telefonen (skærmen kan ikke holdes tændt)');
+    if (!navigator.onLine) m.push('internet');
+    return m;
+  }
+  function spaerret() {
+    var m = mangler();
+    if (!m.length) return false;
+    besked('Ret først: ' + m.join(', ') + '.', 6000);
+    return true;
   }
   function linje(ok, kraevet, t, knap, a) {
     var i = ok ? '<span class="i ok">✓</span>' : kraevet ? '<span class="i no">✗</span>' : '<span class="i wa">!</span>';
@@ -515,10 +531,7 @@
         '<div class="l"><span class="i nr">2</span><span class="t">Vælg <b>Installér app</b> eller <b>Føj til startskærm</b></span></div>' +
         '<div class="l"><span class="i nr">3</span><span class="t">Åbn <b>K Snerydning</b> fra startskærmen</span></div></div>';
     }
-    h += IOS ? '<div class="lille" style="margin-top:22px">Kun til test: <a href="#" data-a="fortsaet" style="color:#94A3B8">brug den i Safari i stedet</a> ' +
-        '(opsætningen kan blive glemt, og den kører ikke i fuld skærm).</div>'
-      : '<button class="k mk" data-a="fortsaet" style="font-size:15px">Fortsæt i browseren i stedet</button>';
-    visSkaerm(h);
+    visSkaerm(h);   // appen skal åbnes fra hjemmeskærmen – der er ingen "fortsæt i browseren"
   }
   function invData() {
     try { var b = ls('inv').split('.')[0].replace(/-/g, '+').replace(/_/g, '/'); return JSON.parse(decodeURIComponent(escape(atob(b + '==='.slice((b.length + 3) % 4))))); } catch (e) { return null; }
@@ -579,16 +592,20 @@
     var a = ev.target.closest('[data-a]');
     if (!a) return;
     var h = a.getAttribute('data-a');
-    if (h === 'start') { if (placering === 'denied') return visPlaceringHjaelp(); return spoergPlacering(true); }
+    if (h === 'start') {
+      if (placering === 'denied') return visPlaceringHjaelp();
+      if (placering !== 'granted') return spoergPlacering(false);   // giv lov først – så bliver punktet grønt
+      if (spaerret()) return;
+      return spoergPlacering(true);
+    }
     if (h === 'stop') return stopKoersel();
-    if (h === 'kort') return aabnKort();
+    if (h === 'kort') { if (spaerret()) return; return aabnKort(); }
     if (h === 'plac') return placering === 'denied' ? visPlaceringHjaelp() : spoergPlacering(false);
     if (h === 'provigen') return tjekPlacering().then(function () { spoergPlacering(false); });
     if (h === 'tilbage') return tegn();
-    if (h === 'inst') { ls('fortsaet', null); return visInstaller(); }
+    if (h === 'inst') return visInstaller();
     if (h === 'installer' && installPrompt) { installPrompt.prompt(); installPrompt = null; return; }
     if (h === 'andenios') { visNyIos = !visNyIos; visInstaller(); window.scrollTo(0, 0); return; }
-    if (h === 'fortsaet') { ev.preventDefault(); ls('fortsaet', '1'); return tegn(); }
     if (h === 'kopierlink') {
       var lnk = location.href;
       try { navigator.clipboard.writeText(lnk).then(function () { besked('Linket er kopieret – åbn Safari og sæt det ind', 6000); },
@@ -620,7 +637,7 @@
   // ---------- Start ----------
   tjekPlacering().then(function () {
     tegn();
-    if (ls('n')) licens().then(function () { tegn(); if (koerer()) aabnKort(); }).catch(function () { tegn(); });
+    if (ls('n')) licens().then(function () { tegn(); if (koerer() && !mangler().length) aabnKort(); }).catch(function () { tegn(); });
   });
   // Tjek godkendelse jævnligt, mens appen er åben (oftere, når den venter)
   setInterval(function () {
