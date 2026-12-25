@@ -63,6 +63,15 @@
           background: rgba(15,23,42,.92); align-items: center; justify-content: center; text-align: center; padding: 26px; }
   #laas .boks { max-width: 360px; }
   #venter { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #94A3B8; font-size: 18px; z-index: 0; }
+  .trin { background:#111827; border-radius:16px; padding:12px; margin-top:12px; text-align:left; }
+  .trin .nr2 { display:inline-flex; width:30px; height:30px; border-radius:50%; background:#2563EB; color:#fff; font-weight:800;
+    align-items:center; justify-content:center; margin-right:8px; flex:none; }
+  .trin .top { display:flex; align-items:center; font-size:17px; font-weight:700; color:#fff; }
+  .trin .mere { color:#CBD5E1; font-size:14px; margin:6px 0 8px 38px; }
+  .trin svg { display:block; width:100%; height:auto; border-radius:12px; }
+  @keyframes puls { 0%,100% { opacity:1 } 50% { opacity:.35 } }
+  .puls { animation: puls 1.2s infinite; }
+  .skift { background:none; border:0; color:#60A5FA; font-size:14px; text-decoration:underline; margin-top:12px; font-family:inherit; }
   #besked { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 18px); background: #1E293B; color: #fff;
             border-radius: 14px; padding: 13px 16px; font-size: 15px; z-index: 10; display: none; box-shadow: 0 6px 24px rgba(0,0,0,.5); }
 </style>
@@ -88,7 +97,7 @@
 (function () {
   'use strict';
   var API = 'https://script.google.com/macros/s/AKfycbxeMqZuDAsRULdd-Zx0_SBW5E1e_m_0dipHX9VNzfOsLcTtGXFfzhuT-FeR24aCAEEM/exec';
-  var VERSION = '25.12';
+  var VERSION = '25.12e';
   var MAKS_KOERSEL_MS = 14 * 3600e3, LAAS_MS = 5 * 60e3, INGEN_FIX_MS = 60e3, INGEN_NET_MS = 120e3;
 
   // ---------- Lager ----------
@@ -110,6 +119,12 @@
   var UA = navigator.userAgent || '';
   var IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
   var STANDALONE = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+  // iPhone: kun Safari (og Chrome/Edge/Firefox fra iOS 16.4) kan lægge appen på hjemmeskærmen.
+  // Åbnes linket inde i Gmail, Outlook, Facebook osv., er det deres egen browser – den kan ikke.
+  var IOS_ANDEN = IOS && /CriOS|EdgiOS|FxiOS/.test(UA);
+  // Safari-version (iOS 26 har ny Safari: Del ligger under ⋯ ved adresselinjen)
+  var IOS_VER = (function () { var m = UA.match(/Version\/(\d+)/) || UA.match(/OS (\d+)_/); return m ? Number(m[1]) : 0; })();
+  var IOS_SAFARI = IOS && !IOS_ANDEN && /Safari\//.test(UA) && !/GSA|FBAN|FBAV|Instagram|LinkedInApp|Line\/|OPiOS|Outlook|Gmail/.test(UA);
   var MODEL = (IOS ? 'iPhone' : /Android/.test(UA) ? 'Android' : 'Browser') + ' (web)';
 
   var app = document.getElementById('app');
@@ -410,22 +425,95 @@
   }
   function visSkaerm(h) { app.innerHTML = '<div>' + h + '</div>'; }
 
+  // ---------- Tegnet vejledning: læg appen på hjemmeskærmen (iPhone/Safari) ----------
+  var RING = 'fill="none" stroke="#F97316" stroke-width="4" class="puls"';
+  function svgBund26() {   // iOS 26: ‹  [≡ adresse ↻]  ⧉ nederst – tryk på ≡ i adresselinjen
+    return '<svg viewBox="0 0 320 70"><rect width="320" height="70" fill="#1F2937"/>' +
+      '<circle cx="30" cy="35" r="20" fill="#374151"/><text x="30" y="42" font-size="20" fill="#fff" text-anchor="middle">‹</text>' +
+      '<rect x="60" y="15" width="196" height="40" rx="20" fill="#374151"/>' +
+      '<text x="84" y="41" font-size="18" fill="#fff" text-anchor="middle">☰</text>' +
+      '<text x="160" y="40" font-size="12" fill="#E5E7EB" text-anchor="middle">serverkudsk.github.io</text>' +
+      '<text x="240" y="41" font-size="15" fill="#fff" text-anchor="middle">↻</text>' +
+      '<circle cx="290" cy="35" r="20" fill="#374151"/><text x="290" y="41" font-size="16" fill="#fff" text-anchor="middle">⧉</text>' +
+      '<circle cx="84" cy="35" r="19" ' + RING + '/></svg>';
+  }
+  function svgMenu26() {   // Menuen: Del øverst
+    return '<svg viewBox="0 0 320 96"><rect width="320" height="96" fill="#1F2937"/>' +
+      '<rect x="60" y="8" width="200" height="80" rx="16" fill="#4B5563"/>' +
+      '<text x="80" y="38" font-size="16" fill="#fff">⬆︎  Del</text>' +
+      '<text x="80" y="72" font-size="15" fill="#D1D5DB">🔖  Føj til Bogmærker</text>' +
+      '<rect x="66" y="14" width="188" height="36" rx="10" ' + RING + '/></svg>';
+  }
+  function svgSeMere() {   // Delingsarket: Se mere ∨ nederst til højre
+    return '<svg viewBox="0 0 320 96"><rect width="320" height="96" fill="#1F2937"/>' +
+      '<g font-size="11" fill="#E5E7EB" text-anchor="middle">' +
+      '<circle cx="45" cy="38" r="22" fill="#4B5563"/><text x="45" y="44" font-size="16">📋</text><text x="45" y="84">Kopier</text>' +
+      '<circle cx="122" cy="38" r="22" fill="#4B5563"/><text x="122" y="44" font-size="16">🔖</text><text x="122" y="84">Bogmærker</text>' +
+      '<circle cx="199" cy="38" r="22" fill="#4B5563"/><text x="199" y="44" font-size="16">👓</text><text x="199" y="84">Læseliste</text>' +
+      '<circle cx="276" cy="38" r="22" fill="#4B5563"/><text x="276" y="45" font-size="18" fill="#fff">⌄</text><text x="276" y="84" font-weight="bold" fill="#fff">Se mere</text></g>' +
+      '<circle cx="276" cy="38" r="28" ' + RING + '/></svg>';
+  }
+  function svgHjemLinje() {   // Nederst i listen: Føj til hjemmeskærm
+    return '<svg viewBox="0 0 320 70"><rect width="320" height="70" fill="#1F2937"/>' +
+      '<rect x="12" y="10" width="296" height="50" rx="12" fill="#4B5563"/>' +
+      '<rect x="28" y="23" width="24" height="24" rx="6" fill="none" stroke="#fff" stroke-width="2"/><text x="40" y="41" font-size="18" fill="#fff" text-anchor="middle">+</text>' +
+      '<text x="66" y="41" font-size="16" fill="#fff">Føj til hjemmeskærm</text>' +
+      '<rect x="16" y="14" width="288" height="42" rx="10" ' + RING + '/></svg>';
+  }
+  function svgBund18() {   // iOS 18 og ældre: Del ⬆ midt i linjen nederst
+    return '<svg viewBox="0 0 320 60"><rect width="320" height="60" fill="#F2F2F7"/>' +
+      '<g font-size="22" fill="#007AFF" text-anchor="middle"><text x="40" y="38">‹</text><text x="100" y="38">›</text>' +
+      '<text x="160" y="38">⬆︎</text><text x="220" y="38">📖</text><text x="280" y="38">⧉</text></g>' +
+      '<circle cx="160" cy="30" r="22" ' + RING + '/></svg>';
+  }
+  function trin(n, titel, svg) {
+    return '<div class="trin"><div class="top"><span class="nr2">' + n + '</span>' + titel + '</div>' + (svg ? '<div style="margin-top:8px">' + svg + '</div>' : '') + '</div>';
+  }
+  function iphoneVejledning(ny) {
+    var h = ny
+      ? trin(1, 'Tryk på ☰ i adresselinjen nederst', svgBund26()) +
+        trin(2, 'Tryk på Del', svgMenu26()) +
+        trin(3, 'Tryk på Se mere', svgSeMere()) +
+        trin(4, 'Tryk på Føj til hjemmeskærm', svgHjemLinje()) +
+        trin(5, 'Tryk Tilføj – og åbn appen fra hjemmeskærmen', '')
+      : trin(1, 'Tryk på Del ⬆︎ nederst', svgBund18()) +
+        trin(2, 'Rul ned, og tryk Føj til hjemmeskærm', svgHjemLinje()) +
+        trin(3, 'Tryk Tilføj – og åbn appen fra hjemmeskærmen', '');
+    return h + '<button class="skift" data-a="andenios">Ser det anderledes ud? Vis ' + (ny ? 'ældre' : 'ny') + ' iPhone</button>';
+  }
+  var visNyIos = null;
+
   function visInstaller() {
     var h = '<h1>K Snerydning</h1><div class="sub">Mobil</div>' +
       '<img src="apple-touch-icon.png" alt="" style="width:96px;height:96px;border-radius:22px;margin:8px auto 4px;display:block">' +
       felt('Læg appen på hjemmeskærmen', 'Så åbner den i fuld skærm som en rigtig app – og husker, at telefonen er godkendt.', '#1E3A8A');
-    if (IOS) {
-      h += '<div class="tj"><div class="l"><span class="i nr">1</span><span class="t">Tryk på <b>Del</b> <span class="nr">⬆︎</span> nederst i Safari</span></div>' +
-        '<div class="l"><span class="i nr">2</span><span class="t">Vælg <b>Føj til hjemmeskærm</b> ➕</span></div>' +
+    if (IOS && !IOS_SAFARI && !IOS_ANDEN) {
+      // Åbnet inde i en mail-app (Gmail, Outlook …): skal over i Safari først
+      h = '<h1>K Snerydning</h1><div class="sub">Mobil</div>' +
+        felt('Åbn linket i Safari', 'Du er inde i en anden app (fx mail). Herfra kan appen ikke lægges på hjemmeskærmen.', '#B45309') +
+        '<div class="tj"><div class="l"><span class="i nr">1</span><span class="t">Find <b>Åbn i Safari</b> – ofte under <b>⋯</b> eller et kompas <b>🧭</b> nederst eller øverst</span></div>' +
+        '<div class="l"><span class="i nr">2</span><span class="t">Eller tryk <b>Kopiér link</b> herunder, åbn <b>Safari</b>, tryk i adresselinjen og vælg <b>Sæt ind og gå</b></span></div>' +
+        '<div class="l"><span class="i nr">3</span><span class="t">I Safari viser siden, hvordan appen lægges på hjemmeskærmen</span></div></div>' +
+        '<button class="k b" data-a="kopierlink">📋  Kopiér link</button>';
+      return visSkaerm(h);
+    }
+    if (IOS_ANDEN) {
+      h += '<div class="tj"><div class="l"><span class="i nr">1</span><span class="t">Tryk på <b>Del</b> <span class="nr">⬆︎</span> i adresselinjen øverst (eller under <b>⋯</b>)</span></div>' +
+        '<div class="l"><span class="i nr">2</span><span class="t">Vælg <b>Føj til hjemmeskærm</b> ➕ (rul ned i listen, hvis du ikke ser den)</span></div>' +
         '<div class="l"><span class="i nr">3</span><span class="t">Tryk <b>Tilføj</b>, og åbn <b>K Snerydning</b> fra hjemmeskærmen</span></div></div>' +
-        '<div style="font-size:40px;margin-top:18px;color:#60A5FA">⬇</div>';
+        '<div class="lille">Virker det ikke, så åbn linket i <b>Safari</b> i stedet (kræver iOS 16.4 eller nyere i andre browsere).</div>';
+    } else if (IOS) {
+      if (visNyIos === null) visNyIos = IOS_VER >= 26;
+      h += iphoneVejledning(visNyIos);
     } else {
       h += installPrompt ? '<button class="k b" data-a="installer">📲  Installér appen</button>' :
         '<div class="tj"><div class="l"><span class="i nr">1</span><span class="t">Tryk på <b>⋮</b> øverst i Chrome</span></div>' +
         '<div class="l"><span class="i nr">2</span><span class="t">Vælg <b>Installér app</b> eller <b>Føj til startskærm</b></span></div>' +
         '<div class="l"><span class="i nr">3</span><span class="t">Åbn <b>K Snerydning</b> fra startskærmen</span></div></div>';
     }
-    h += '<button class="k mk" data-a="fortsaet" style="font-size:15px">Fortsæt i browseren i stedet</button>';
+    h += IOS ? '<div class="lille" style="margin-top:22px">Kun til test: <a href="#" data-a="fortsaet" style="color:#94A3B8">brug den i Safari i stedet</a> ' +
+        '(opsætningen kan blive glemt, og den kører ikke i fuld skærm).</div>'
+      : '<button class="k mk" data-a="fortsaet" style="font-size:15px">Fortsæt i browseren i stedet</button>';
     visSkaerm(h);
   }
   function invData() {
@@ -444,9 +532,8 @@
         '<div class="lille">QR-koden kan kun bruges af denne telefon' + udloeber(tk) + '.</div>');
     }
     visSkaerm(hoved(null) +
-      felt('Ny telefon', 'Skriv dit navn og firma, og tryk Send. Derefter godkender K Snerydning telefonen.', '#334155') +
+      felt('Ny telefon', 'Skriv dit navn, og tryk Send. Så er telefonen klar.', '#334155') +
       '<input id="bn" placeholder="Dit navn" autocomplete="name" value="' + esc(ls('bn') || '') + '">' +
-      '<input id="bf" placeholder="Firma" value="' + esc(ls('bf') || (tk && tk.f) || '') + '">' +
       (fejl ? '<div class="fejl">' + esc(fejl) + '</div>' : '') +
       '<button class="k b" data-a="send">Send</button>' + safariAdv +
       '<div class="lille">QR-koden kan kun bruges af denne telefon' + udloeber(tk) + '.</div>');
@@ -496,19 +583,26 @@
     if (h === 'tilbage') return tegn();
     if (h === 'inst') { ls('fortsaet', null); return visInstaller(); }
     if (h === 'installer' && installPrompt) { installPrompt.prompt(); installPrompt = null; return; }
-    if (h === 'fortsaet') { ls('fortsaet', '1'); return tegn(); }
+    if (h === 'andenios') { visNyIos = !visNyIos; visInstaller(); window.scrollTo(0, 0); return; }
+    if (h === 'fortsaet') { ev.preventDefault(); ls('fortsaet', '1'); return tegn(); }
+    if (h === 'kopierlink') {
+      var lnk = location.href;
+      try { navigator.clipboard.writeText(lnk).then(function () { besked('Linket er kopieret – åbn Safari og sæt det ind', 6000); },
+        function () { prompt('Kopiér linket:', lnk); }); } catch (e) { prompt('Kopiér linket:', lnk); }
+      return;
+    }
     if (h === 'tjek') { a.textContent = 'Spørger…'; return licens().then(tegn).catch(function () { besked('Ingen forbindelse – prøv igen'); tegn(); }); }
     if (h === 'del') {
-      var t = 'K Snerydning Mobil – godkend venligst telefonen.\nNavn: ' + (ls('bn') || '') + '\nFirma: ' + (ls('bf') || '') + '\nID: ' + ID + '\nModel: ' + MODEL;
+      var t = 'K Snerydning Mobil – godkend venligst telefonen.\nNavn: ' + (ls('bn') || '') + '\nID: ' + ID + '\nModel: ' + MODEL;
       if (navigator.share) return navigator.share({ text: t }).catch(function () {});
       try { navigator.clipboard.writeText(t); besked('Kopieret – sæt det ind i en besked til K Snerydning'); } catch (e) {}
       return;
     }
     if (h === 'send') {
       if (document.getElementById('bn')) {
-        var bn = document.getElementById('bn').value.trim(), bf = document.getElementById('bf').value.trim();
-        if (!bn || !bf) return visTilmeld('Skriv dit navn og firma først.');
-        ls('bn', bn.slice(0, 40)); ls('bf', bf.slice(0, 40));
+        var bn = document.getElementById('bn').value.trim();
+        if (!bn) return visTilmeld('Skriv dit navn først.');
+        ls('bn', bn.slice(0, 40));
       }
       a.textContent = 'Sender…'; a.disabled = true;
       return licens().then(function (r) {
