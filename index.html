@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0B1120">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="K Snerydning">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<title>K Snerydning</title>
+<!--
+  ============================================================
+   K Snerydning MOBIL – web-app (iPhone og Android), lavet og vedligeholdt af Brian
+  ============================================================
+   • Ligger på GitHub Pages. Indeholder INGEN hemmeligheder: telefonen får sin egen
+     nøgle fra licens-arket, når den bruger en engangs-QR-kode (invitation).
+   • Kortet hentes fra licens-arket og vises under en bjælke med kørslens status.
+   • Positionen sendes KUN, mens kørslen er startet OG appen er åben på skærmen.
+   • Problem med GPS/placering/forbindelse: rød bjælke – efter 5 min låses kortet.
+-->
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #0B1120; color: #E2E8F0; font-family: -apple-system, Roboto, Arial, sans-serif; }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .side { min-height: 100%; padding: 22px 20px 30px; text-align: center; max-width: 520px; margin: 0 auto; }
+  h1 { margin: 6px 0 0; font-size: 28px; color: #fff; }
+  .sub { color: #94A3B8; font-size: 15px; margin-bottom: 14px; }
+  .ring { width: 72px; height: 72px; border-radius: 50%; border: 3px solid #fff; margin: 0 auto 8px; display: flex;
+          align-items: center; justify-content: center; font-weight: 800; font-size: 24px; color: #fff; background: #334155; }
+  .navn { font-size: 22px; font-weight: 800; color: #fff; }
+  .firma { color: #94A3B8; font-size: 15px; }
+  .felt { margin: 16px 0 4px; border-radius: 16px; padding: 13px 14px; font-size: 18px; font-weight: 800; color: #fff; }
+  .felt small { display: block; font-weight: 400; font-size: 14px; margin-top: 4px; opacity: .92; }
+  .k { display: block; width: 100%; border: 0; border-radius: 16px; padding: 16px; margin-top: 10px; font-size: 19px;
+       font-weight: 800; color: #fff; cursor: pointer; font-family: inherit; }
+  .k:disabled { opacity: .45; }
+  .g { background: #16A34A; } .r { background: #B91C1C; } .b { background: #2563EB; } .gr { background: #334155; } .mk { background: #1E293B; }
+  .tj { margin-top: 16px; background: #111827; border-radius: 16px; padding: 6px 12px; text-align: left; }
+  .tj h3 { margin: 8px 0 4px; font-size: 15px; color: #94A3B8; }
+  .l { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid #1E293B; font-size: 15px; }
+  .tj .l:first-of-type { border-top: 0; }
+  .l .i { width: 24px; text-align: center; font-size: 17px; font-weight: 800; } .l .t { flex: 1; }
+  .ok { color: #22C55E; } .no { color: #EF4444; } .wa { color: #F59E0B; } .nr { color: #60A5FA; }
+  .fix { background: #2563EB; color: #fff; border: 0; border-radius: 10px; padding: 7px 10px; font-size: 13px; font-weight: 700; }
+  input { width: 100%; margin-top: 10px; background: #111827; color: #fff; border: 1px solid #475569; border-radius: 12px;
+          padding: 13px 14px; font-size: 18px; font-family: inherit; }
+  .id { font-size: 22px; font-weight: 800; color: #fff; letter-spacing: 1px; margin: 12px 0 4px; user-select: all; -webkit-user-select: all; }
+  .lille { color: #94A3B8; font-size: 13px; margin-top: 12px; }
+  .fejl { color: #FCA5A5; font-size: 15px; margin-top: 10px; }
+  /* Kortet */
+  #kortside { position: fixed; inset: 0; display: none; background: #0B1120; }
+  #bjaelke { position: absolute; left: 0; right: 0; top: env(safe-area-inset-top); height: 46px; display: flex; align-items: center;
+             gap: 6px; padding: 0 8px 0 12px; color: #fff; font-weight: 800; font-size: 15px; z-index: 3; }
+  #bjaelke .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #bjaelke button { border: 0; border-radius: 10px; padding: 7px 11px; font-weight: 800; font-size: 14px; font-family: inherit; }
+  #kort { position: absolute; left: 0; right: 0; bottom: 0; top: calc(env(safe-area-inset-top) + 46px); width: 100%; height: calc(100% - env(safe-area-inset-top) - 46px); border: 0; z-index: 1; }
+  #laas { position: absolute; left: 0; right: 0; bottom: 0; top: calc(env(safe-area-inset-top) + 46px); z-index: 4; display: none;
+          background: rgba(15,23,42,.92); align-items: center; justify-content: center; text-align: center; padding: 26px; }
+  #laas .boks { max-width: 360px; }
+  #venter { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #94A3B8; font-size: 18px; z-index: 0; }
+  #besked { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 18px); background: #1E293B; color: #fff;
+            border-radius: 14px; padding: 13px 16px; font-size: 15px; z-index: 10; display: none; box-shadow: 0 6px 24px rgba(0,0,0,.5); }
+</style>
+</head>
+<body>
+<div id="app" class="side"></div>
+<div id="kortside">
+  <div id="bjaelke"><span class="t" id="bjT"></span><button id="bjRet" style="background:#fff;color:#B91C1C;display:none">Ret</button><button id="bjStop" style="background:rgba(0,0,0,.28);color:#fff;display:none">⏹ Stop</button><button id="bjHjem" style="background:rgba(0,0,0,.28);color:#fff">⌂</button></div>
+  <div id="venter">Henter kortet…</div>
+  <iframe id="kort" title="Snekort" allow="geolocation; screen-wake-lock"></iframe>
+  <div id="laas"><div class="boks">
+    <div style="font-size:44px">📵</div>
+    <div style="font-size:22px;font-weight:800;color:#fff">Kortet er låst</div>
+    <div id="laasT" style="color:#CBD5E1;font-size:16px;margin-top:8px"></div>
+    <button class="k b" id="laasRet">Sådan retter du det</button>
+    <button class="k r" id="laasStop">⏹ Stop kørsel</button>
+    <div class="lille">Kortet låses op af sig selv, når det virker igen.</div>
+  </div></div>
+</div>
+<div id="besked"></div>
+
+<script>
+(function () {
+  'use strict';
+  var API = 'https://script.google.com/macros/s/AKfycbxeMqZuDAsRULdd-Zx0_SBW5E1e_m_0dipHX9VNzfOsLcTtGXFfzhuT-FeR24aCAEEM/exec';
+  var VERSION = '24.12';
+  var MAKS_KOERSEL_MS = 14 * 3600e3, LAAS_MS = 5 * 60e3, INGEN_FIX_MS = 60e3, INGEN_NET_MS = 120e3;
+
+  // ---------- Lager ----------
+  function ls(k, v) {
+    try {
+      if (v === undefined) return localStorage.getItem('ksw_' + k);
+      if (v === null) localStorage.removeItem('ksw_' + k); else localStorage.setItem('ksw_' + k, String(v));
+    } catch (e) {}
+    return null;
+  }
+  if (!ls('id')) {
+    var b = new Uint8Array(8); crypto.getRandomValues(b);
+    ls('id', 'w-' + Array.prototype.map.call(b, function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''));
+  }
+  var ID = ls('id');
+  var q = new URLSearchParams(location.search);
+  if (q.get('inv') && !ls('n') && q.get('inv') !== ls('afvist')) ls('inv', q.get('inv'));
+
+  var UA = navigator.userAgent || '';
+  var IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+  var STANDALONE = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+  var MODEL = (IOS ? 'iPhone' : /Android/.test(UA) ? 'Android' : 'Browser') + ' (web)';
+
+  var app = document.getElementById('app');
+  var LIC = null;            // sidste svar fra licens-arket
+  var installPrompt = null;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installPrompt = e; });
+
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function besked(t, ms) {
+    var b = document.getElementById('besked');
+    b.textContent = t; b.style.display = 'block';
+    clearTimeout(besked.t); besked.t = setTimeout(function () { b.style.display = 'none'; }, ms || 4000);
+  }
+  // Bed telefonen gemme opsætningen permanent (så nøglen ikke ryddes væk)
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js'); } catch (e) {} }
+
+  // ---------- Licens-arket ----------
+  function batteri() {
+    if (!navigator.getBattery) return Promise.resolve(null);
+    return navigator.getBattery().then(function (b) { return { p: Math.round(b.level * 100), lad: b.charging ? 1 : 0 }; }).catch(function () { return null; });
+  }
+  function licens(ekstra) {
+    return batteri().then(function (bat) {
+      var p = { action: 'licens', d: ID, n: ls('n') || '', model: MODEL, web: 1, appv: VERSION };
+      if (!ls('n')) { p.inv = ls('inv') || ''; p.bn = ls('bn') || ''; p.bf = ls('bf') || ''; }
+      if (bat) { p.bat = bat.p; p.lad = bat.lad; }
+      Object.keys(ekstra || {}).forEach(function (k) { p[k] = ekstra[k]; });
+      var url = API + '?' + Object.keys(p).map(function (k) { return k + '=' + encodeURIComponent(p[k]); }).join('&');
+      return fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); });
+    }).then(function (r) {
+      if (r && r.n) { ls('n', r.n); ls('inv', null); }
+      if (r && (r.inv === 'noegle' || (r.inv && !ls('inv')))) { ls('n', null); }   // nøglen gælder ikke mere
+      LIC = r || null;
+      if (r && r.ok) ls('lic', JSON.stringify({ navn: r.navn, farve: r.farve, firma: r.firma, nr: r.nr, test: r.test, m: r.m, t: Date.now() }));
+      return r;
+    });
+  }
+  function gemtLic() { try { return JSON.parse(ls('lic') || 'null'); } catch (e) { return null; } }
+
+  // ---------- Kørsel ----------
+  function koerer() { return ls('koerer') === '1'; }
+  function startKoersel() {
+    ls('koerer', '1'); ls('start', Date.now());
+    nulstilProblem();
+    aabnKort();
+  }
+  function stopKoersel() {
+    ls('koerer', null);
+    flush(true);
+    nulstilProblem();
+    slipVaagen();
+    if (!kortAaben) stopGps();
+    tegn();
+  }
+
+  // ---------- GPS og positioner ----------
+  var watch = null, sidsteFix = 0, maalerFra = 0, geoFejl = 0, KO = [], sidstKoet = null, sidstMeldt = 0;
+  function startGps() {
+    if (watch != null || !navigator.geolocation) return;
+    maalerFra = Date.now(); geoFejl = 0;
+    watch = navigator.geolocation.watchPosition(nyPos, function (e) { geoFejl = e.code; }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+  }
+  function stopGps() { if (watch != null) { try { navigator.geolocation.clearWatch(watch); } catch (e) {} watch = null; } }
+  function afstand(a, b, c, d) {
+    var R = 6371000, r = Math.PI / 180, x = (d - b) * r * Math.cos((a + c) / 2 * r), y = (c - a) * r;
+    return Math.sqrt(x * x + y * y) * R;
+  }
+  function nyPos(p) {
+    geoFejl = 0;
+    sidsteFix = Date.now();
+    var c = p.coords, spd = c.speed == null ? null : c.speed, hdg = c.heading != null && spd > 1 ? c.heading : 0;
+    try { var w = document.getElementById('kort').contentWindow; if (w && w.ownPos) w.ownPos(c.latitude, c.longitude, hdg, c.accuracy || 0, spd); } catch (e) {}
+    if (!koerer() || document.hidden) return;
+    var t = Date.now();
+    if (sidstKoet && afstand(sidstKoet[1], sidstKoet[2], c.latitude, c.longitude) < 2 && t - sidstKoet[0] < 10000) return;
+    sidstKoet = [t, c.latitude, c.longitude, c.accuracy || 0, spd || 0];
+    KO.push(sidstKoet);
+    if (KO.length > 600) KO.shift();
+  }
+  function aeldsteUsendt() { return KO.length ? Date.now() - KO[0][0] : 0; }
+  function post(body) {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), keepalive: true })
+      .then(function (r) { return r.json(); });
+  }
+  var sender = false;
+  function flush(tving) {
+    var lic = gemtLic();
+    if (sender || !lic || !lic.nr || !ls('n')) return;
+    var batch = KO.slice();
+    // Holder bilen stille, gentages sidste punkt i 2 min, så bilen ikke "forsvinder" på kontorets kort
+    if (!batch.length && sidstKoet && koerer() && Date.now() - sidstKoet[0] < 120000 && !tving) batch = [sidstKoet];
+    if (!batch.length) return;
+    sender = true;
+    batteri().then(function (bat) {
+      var nu = Date.now();
+      return post({ k: '', action: 'pos', nr: String(lic.nr), d: ID, n: ls('n'), web: 1,
+        bat: bat ? bat.p : '', lad: bat ? bat.lad : '',
+        pts: batch.map(function (x) { return [Math.round((nu - x[0]) / 100) / 10, +x[1].toFixed(6), +x[2].toFixed(6), Math.round(x[3]), +(+x[4]).toFixed(1)]; }) });
+    }).then(function (r) {
+      if (r && r.ok !== false && !r.fejl) KO.splice(0, Math.min(KO.length, batch.length));
+      else if (r && r.fejl && /godkendt|nøgle/i.test(r.fejl)) licens().then(tegn);
+    }).catch(function () {}).then(function () { sender = false; });
+  }
+  setInterval(function () { if (koerer() && !document.hidden) flush(); }, 10000);
+
+  // ---------- Overvågning ----------
+  var problemFra = 0, problemNu = null;
+  function problem() {
+    if (!koerer()) return null;
+    if (geoFejl === 1) return 'Ingen adgang til placering';
+    if (geoFejl === 2) return 'GPS er slået fra eller uden signal';
+    var fra = Math.max(sidsteFix, maalerFra);
+    if (fra && Date.now() - fra > INGEN_FIX_MS) return 'Ingen GPS-position';
+    if (aeldsteUsendt() > INGEN_NET_MS) return 'Ingen forbindelse – positionen kommer ikke frem';
+    return null;
+  }
+  function tick() {
+    var p = problem();
+    if (!p) { problemFra = 0; problemNu = null; return; }
+    if (!problemFra) problemFra = Date.now();
+    problemNu = p;
+    // Meld til kontoret (⚠ GPS ved bilen), når problemet har varet 30 sek.
+    var lic = gemtLic();
+    if (lic && lic.nr && Date.now() - problemFra > 30000 && Date.now() - sidstMeldt > 60000) {
+      sidstMeldt = Date.now();
+      post({ k: '', action: 'pos', nr: String(lic.nr), d: ID, n: ls('n'), web: 1, fejl: p, pts: [] }).catch(function () {});
+    }
+  }
+  function nulstilProblem() { problemFra = 0; problemNu = null; }
+  function problemMin() { return problemFra ? Math.floor((Date.now() - problemFra) / 60000) : 0; }
+  function laast() { return !!problemNu && Date.now() - problemFra >= LAAS_MS; }
+
+  // ---------- Skærmen holdes tændt ----------
+  var vaagen = null;
+  function holdVaagen() {
+    if (vaagen || !('wakeLock' in navigator) || document.hidden) return;
+    navigator.wakeLock.request('screen').then(function (l) { vaagen = l; l.addEventListener('release', function () { vaagen = null; }); }).catch(function () {});
+  }
+  function slipVaagen() { if (vaagen) { try { vaagen.release(); } catch (e) {} vaagen = null; } }
+
+  // Appen lukket / skærmen slukket = pause (intet sendes). Åbnes den igen, fortsætter kørslen.
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { flush(true); stopGps(); slipVaagen(); }
+    else { if (koerer() || kortAaben) startGps(); if (koerer()) holdVaagen(); licens().then(tegn).catch(function () {}); }
+  });
+
+  // ---------- Kortet ----------
+  var kortAaben = false, kortHentet = false;
+  window.KSW_BRIDGE = {
+    nr: function () { var l = gemtLic(); return l && l.nr ? String(l.nr) : ''; },
+    mobil: function () { return true; },          // kortet skjuler ➤ Navigér
+    navigate: function () {},
+    home: function () { lukKort(); }
+  };
+  function aabnKort() {
+    var lic = gemtLic();
+    if (!lic) return;
+    kortAaben = true;
+    app.style.display = 'none';
+    document.getElementById('kortside').style.display = 'block';
+    startGps();
+    if (koerer()) holdVaagen();
+    visBjaelke();
+    if (kortHentet) return;
+    var url = API + '?action=html&d=' + encodeURIComponent(ID) + '&n=' + encodeURIComponent(ls('n') || '') + '&t=' + encodeURIComponent(lic.nr || '');
+    fetch(url, { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (html) {
+      if (!/<html/i.test(html)) throw new Error('ikke en side');
+      if (/ikke godkendt/i.test(html) && html.length < 2000) throw new Error('ikke godkendt');
+      // Broen til kortet (som tablettens app): nr, mobil, home
+      html = html.replace(/<head[^>]*>/i, function (h) { return h + '<script>window.Kiosk=parent.KSW_BRIDGE;<\/script>'; });
+      document.getElementById('kort').srcdoc = html;
+      kortHentet = true;
+    }).catch(function (e) {
+      document.getElementById('venter').textContent = /godkendt/.test(e.message) ? 'Telefonen er ikke godkendt.' : 'Kortet kunne ikke hentes. Tjek forbindelsen.';
+    });
+  }
+  function lukKort() {
+    kortAaben = false;
+    document.getElementById('kortside').style.display = 'none';
+    app.style.display = 'block';
+    if (!koerer()) stopGps();
+    tegn();
+  }
+  function hjaelpSkaerm(p) {
+    if (/forbindelse/.test(p)) return besked('Tjek mobildata eller WiFi. Positionerne sendes, så snart der er forbindelse.', 7000);
+    lukKort();
+    visPlaceringHjaelp();
+  }
+  document.getElementById('bjRet').onclick = function () { hjaelpSkaerm(problemNu || ''); };
+  document.getElementById('laasRet').onclick = function () { hjaelpSkaerm(problemNu || ''); };
+  document.getElementById('bjStop').onclick = function () { stopKoersel(); visBjaelke(); };
+  document.getElementById('laasStop').onclick = function () { stopKoersel(); visBjaelke(); };
+  document.getElementById('bjHjem').onclick = function () { lukKort(); };
+
+  function visBjaelke() {
+    var bj = document.getElementById('bjaelke'), t = document.getElementById('bjT');
+    var k = koerer(), p = problemNu;
+    document.getElementById('bjRet').style.display = k && p ? '' : 'none';
+    document.getElementById('bjStop').style.display = k ? '' : 'none';
+    if (!k) { bj.style.background = '#334155'; t.textContent = '⚪ Kørsel stoppet – sender ikke'; }
+    else if (!p) { bj.style.background = '#15803D'; t.textContent = '🟢 Kørsel i gang'; }
+    else { bj.style.background = '#B91C1C'; var m = problemMin(); t.textContent = '⚠ ' + p + (m >= 1 ? ' i ' + m + ' min' : ''); }
+    var l = k && laast();
+    document.getElementById('laas').style.display = l ? 'flex' : 'none';
+    if (l) document.getElementById('laasT').innerHTML = esc(p) + ' i ' + problemMin() + ' min.<br>Kørslen registreres ikke.';
+  }
+
+  // Hvert sekund: overvågning, bjælke, 14-timers stop
+  setInterval(function () {
+    if (koerer() && Date.now() - Number(ls('start') || 0) > MAKS_KOERSEL_MS) { stopKoersel(); besked('Kørslen er stoppet efter 14 timer', 6000); }
+    tick();
+    if (kortAaben) visBjaelke(); else if (koerer()) tegnFelt();
+  }, 1000);
+
+  // ---------- Forsiden ----------
+  function hoved(lic) {
+    var navn = lic ? String(lic.navn || 'Godkendt').replace(/📱\s*/g, '').replace(/\s*\([^)]*\)\s*$/, '') : 'Ikke godkendt endnu';
+    return '<h1>K Snerydning</h1><div class="sub">Mobil</div>' +
+      '<div class="ring" style="background:' + esc(lic ? lic.farve || '#334155' : '#334155') + '">' + esc(lic ? (lic.m || '') : '?') + '</div>' +
+      '<div class="navn">' + esc(navn) + '</div>' +
+      '<div class="firma">' + esc(lic ? lic.firma || '' : '') + (lic && lic.test ? ' · 🧪 TEST' : '') + '</div>';
+  }
+  function felt(titel, tekst, farve) {
+    return '<div class="felt" id="statusFelt" style="background:' + farve + '">' + esc(titel) + '<small>' + esc(tekst) + '</small></div>';
+  }
+  function statusFeltHtml() {
+    var p = problemNu;
+    if (!koerer()) return felt('⚪ Kørsel stoppet', 'Telefonen sender ingen position.', '#334155');
+    if (!p) return felt('🟢 KØRSEL I GANG', 'Positionen sendes, mens appen er åben.', '#15803D');
+    var m = problemMin();
+    return felt('⚠ KØRSEL I GANG – men ' + p.toLowerCase(), (m >= 1 ? 'I ' + m + ' min. ' : '') + (laast() ? 'Kortet er låst, til det virker igen.' : 'Kortet låses efter 5 min.'), '#B91C1C');
+  }
+  var sidstFelt = '';
+  function tegnFelt() {
+    var f = document.getElementById('statusFelt');
+    if (!f) return;
+    var h = statusFeltHtml();
+    if (h !== sidstFelt) { sidstFelt = h; f.outerHTML = h; }
+  }
+
+  var placering = 'ukendt';
+  function tjekPlacering() {
+    if (!navigator.permissions || !navigator.permissions.query) return Promise.resolve();
+    return navigator.permissions.query({ name: 'geolocation' }).then(function (s) {
+      placering = s.state;
+      s.onchange = function () { placering = s.state; tegn(); };
+    }).catch(function () {});
+  }
+
+  function tegn() {
+    if (kortAaben) return;
+    var lic = LIC && LIC.ok ? LIC : null;
+    var n = ls('n');
+    // 1) Ingen nøgle: skal sættes op med en QR-kode
+    if (!n) {
+      if (!ls('inv')) return visSkaerm(hoved(null) + felt('Ingen QR-kode', (LIC && LIC.besked) || 'Bed K Snerydning om en ny QR-kode til din telefon, og scan den.', '#334155') +
+        '<div class="lille">Har telefonen været sat op før (appen slettet, Safari-data ryddet eller ny telefon)? ' +
+        'Bed om en QR-kode til <b>genaktivering</b> – så får telefonen sin gamle plads tilbage og skal ikke godkendes igen.</div>');
+      if (!STANDALONE && !ls('fortsaet')) return visInstaller();
+      return visTilmeld();
+    }
+    // 2) Ikke godkendt endnu
+    if (!lic) {
+      var gl = gemtLic();
+      if (gl && !LIC) lic = gl;   // ingen forbindelse lige nu: brug det sidste svar
+    }
+    if (!lic) return visVenter();
+    // 3) Godkendt: forside
+    var k = koerer(), klar = placering !== 'denied';
+    var h = hoved(lic) + statusFeltHtml();
+    sidstFelt = statusFeltHtml();
+    if (k) {
+      h += '<button class="k b" data-a="kort">🗺  Åbn snekortet</button><button class="k r" data-a="stop">⏹  Stop kørsel</button>';
+    } else {
+      h += '<button class="k g" data-a="start"' + (klar ? '' : ' style="opacity:.45"') + '>▶  Start kørsel</button>' +
+           '<button class="k gr" data-a="kort">Se kortet uden kørsel</button>';
+    }
+    h += '<div class="tj"><h3>Tjek af telefonen</h3>' +
+      linje(true, true, 'Godkendt i Enheder') +
+      linje(placering === 'granted', true, 'Adgang til placering', placering === 'granted' ? '' : placering === 'denied' ? 'Sådan' : 'Giv lov', 'plac') +
+      linje(STANDALONE, false, 'Åbnet fra hjemmeskærmen', STANDALONE ? '' : 'Sådan', 'inst') +
+      linje('wakeLock' in navigator, false, 'Skærmen holdes tændt under kørsel') +
+      linje(navigator.onLine, false, 'Internet') + '</div>' +
+      '<button class="k mk" data-a="tjek">🔄  Tjek godkendelse</button>' +
+      '<div class="lille">Version ' + VERSION + ' · opdateres af sig selv · ID ' + esc(ID) + '</div>';
+    visSkaerm(h);
+  }
+  function linje(ok, kraevet, t, knap, a) {
+    var i = ok ? '<span class="i ok">✓</span>' : kraevet ? '<span class="i no">✗</span>' : '<span class="i wa">!</span>';
+    if (ok === null) i = '<span class="i wa">?</span>';
+    return '<div class="l">' + i + '<span class="t">' + esc(t) + '</span>' + (knap ? '<button class="fix" data-a="' + a + '">' + esc(knap) + '</button>' : '') + '</div>';
+  }
+  function visSkaerm(h) { app.innerHTML = '<div>' + h + '</div>'; }
+
+  function visInstaller() {
+    var h = '<h1>K Snerydning</h1><div class="sub">Mobil</div>' +
+      '<img src="apple-touch-icon.png" alt="" style="width:96px;height:96px;border-radius:22px;margin:8px auto 4px;display:block">' +
+      felt('Læg appen på hjemmeskærmen', 'Så åbner den i fuld skærm som en rigtig app – og husker, at telefonen er godkendt.', '#1E3A8A');
+    if (IOS) {
+      h += '<div class="tj"><div class="l"><span class="i nr">1</span><span class="t">Tryk på <b>Del</b> <span class="nr">⬆︎</span> nederst i Safari</span></div>' +
+        '<div class="l"><span class="i nr">2</span><span class="t">Vælg <b>Føj til hjemmeskærm</b> ➕</span></div>' +
+        '<div class="l"><span class="i nr">3</span><span class="t">Tryk <b>Tilføj</b>, og åbn <b>K Snerydning</b> fra hjemmeskærmen</span></div></div>' +
+        '<div style="font-size:40px;margin-top:18px;color:#60A5FA">⬇</div>';
+    } else {
+      h += installPrompt ? '<button class="k b" data-a="installer">📲  Installér appen</button>' :
+        '<div class="tj"><div class="l"><span class="i nr">1</span><span class="t">Tryk på <b>⋮</b> øverst i Chrome</span></div>' +
+        '<div class="l"><span class="i nr">2</span><span class="t">Vælg <b>Installér app</b> eller <b>Føj til startskærm</b></span></div>' +
+        '<div class="l"><span class="i nr">3</span><span class="t">Åbn <b>K Snerydning</b> fra startskærmen</span></div></div>';
+    }
+    h += '<button class="k mk" data-a="fortsaet" style="font-size:15px">Fortsæt i browseren i stedet</button>';
+    visSkaerm(h);
+  }
+  function invData() {
+    try { var b = ls('inv').split('.')[0].replace(/-/g, '+').replace(/_/g, '/'); return JSON.parse(decodeURIComponent(escape(atob(b + '==='.slice((b.length + 3) % 4))))); } catch (e) { return null; }
+  }
+  function udloeber(tk) { return tk && tk.x ? ' og udløber ' + new Date(tk.x).toLocaleString('da-DK', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''; }
+  var safariAdv = IOS && !STANDALONE ? '<div class="lille" style="color:#FCD34D">⚠ Du er i Safari, ikke i appen fra hjemmeskærmen. ' +
+    'Opsætningen gælder kun her – lægger du appen på hjemmeskærmen bagefter, skal du bruge en ny QR-kode.</div>' : '';
+  function visTilmeld(fejl) {
+    var tk = invData();
+    if (tk && tk.r) {
+      return visSkaerm(hoved(null) +
+        felt('Genaktivér telefonen', (tk.nv ? tk.nv + ' får' : 'Telefonen får') + ' sin plads i Enheder tilbage. Den skal ikke godkendes igen.', '#1E3A8A') +
+        (fejl ? '<div class="fejl">' + esc(fejl) + '</div>' : '') +
+        '<button class="k b" data-a="send">Aktivér</button>' + safariAdv +
+        '<div class="lille">QR-koden kan kun bruges af denne telefon' + udloeber(tk) + '.</div>');
+    }
+    visSkaerm(hoved(null) +
+      felt('Ny telefon', 'Skriv dit navn og firma, og tryk Send. Derefter godkender K Snerydning telefonen.', '#334155') +
+      '<input id="bn" placeholder="Dit navn" autocomplete="name" value="' + esc(ls('bn') || '') + '">' +
+      '<input id="bf" placeholder="Firma" value="' + esc(ls('bf') || (tk && tk.f) || '') + '">' +
+      (fejl ? '<div class="fejl">' + esc(fejl) + '</div>' : '') +
+      '<button class="k b" data-a="send">Send</button>' + safariAdv +
+      '<div class="lille">QR-koden kan kun bruges af denne telefon' + udloeber(tk) + '.</div>');
+  }
+  function visVenter() {
+    var b = LIC && LIC.besked && !/^Venter på godkendelse\.?$/.test(LIC.besked) ? LIC.besked.replace(/^Venter på godkendelse\.\s*/, '') + ' ' : '';
+    visSkaerm(hoved(null) + felt('Venter på godkendelse', b + 'K Snerydning godkender telefonen i licens-arket.', '#334155') +
+      '<div class="id">' + esc(ID) + '</div>' +
+      '<button class="k b" data-a="del">Del ID</button><button class="k gr" data-a="tjek">Tjek igen</button>' +
+      '<div class="lille">Siden tjekker selv hvert minut.</div>');
+  }
+  function visPlaceringHjaelp() {
+    var trin = IOS ? [
+      'Åbn <b>Indstillinger</b> på iPhone',
+      '<b>Anonymitet og sikkerhed → Lokalitetstjenester</b> skal være slået til',
+      (STANDALONE ? '<b>Safari-websteder</b>' : '<b>Safari-websteder</b>') + ' → <b>Når appen er i brug</b> og <b>Præcis lokalitet</b> til',
+      'Kom tilbage og tryk <b>Prøv igen</b>'] : [
+      'Slå <b>Placering</b> til i telefonens hurtigmenu (træk ned fra toppen)',
+      'Tryk på <b>⋮ → Indstillinger → Websiteindstillinger → Placering</b> i Chrome, og tillad siden',
+      'Kom tilbage og tryk <b>Prøv igen</b>'];
+    visSkaerm('<div style="font-size:56px;margin-top:30px">📍</div><h1 style="font-size:24px">Tillad placering</h1>' +
+      '<div class="sub" style="margin-top:8px">Uden placering kan kørslen ikke registreres.</div><div class="tj">' +
+      trin.map(function (t, i) { return '<div class="l"><span class="i nr">' + (i + 1) + '</span><span class="t">' + t + '</span></div>'; }).join('') +
+      '</div><button class="k b" data-a="provigen">Prøv igen</button><button class="k mk" data-a="tilbage">Tilbage</button>');
+  }
+
+  function spoergPlacering(start) {
+    if (!navigator.geolocation) return besked('Telefonen kan ikke give placering');
+    navigator.geolocation.getCurrentPosition(function () {
+      placering = 'granted';
+      if (start) startKoersel(); else tegn();
+    }, function (e) {
+      if (e.code === 1) { placering = 'denied'; visPlaceringHjaelp(); }
+      else if (start) startKoersel(); else tegn();   // tilladt, men ingen position endnu – overvågningen tager den
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  }
+
+  app.addEventListener('click', function (ev) {
+    var a = ev.target.closest('[data-a]');
+    if (!a) return;
+    var h = a.getAttribute('data-a');
+    if (h === 'start') { if (placering === 'denied') return visPlaceringHjaelp(); return spoergPlacering(true); }
+    if (h === 'stop') return stopKoersel();
+    if (h === 'kort') return aabnKort();
+    if (h === 'plac') return placering === 'denied' ? visPlaceringHjaelp() : spoergPlacering(false);
+    if (h === 'provigen') return tjekPlacering().then(function () { spoergPlacering(false); });
+    if (h === 'tilbage') return tegn();
+    if (h === 'inst') { ls('fortsaet', null); return visInstaller(); }
+    if (h === 'installer' && installPrompt) { installPrompt.prompt(); installPrompt = null; return; }
+    if (h === 'fortsaet') { ls('fortsaet', '1'); return tegn(); }
+    if (h === 'tjek') { a.textContent = 'Spørger…'; return licens().then(tegn).catch(function () { besked('Ingen forbindelse – prøv igen'); tegn(); }); }
+    if (h === 'del') {
+      var t = 'K Snerydning Mobil – godkend venligst telefonen.\nNavn: ' + (ls('bn') || '') + '\nFirma: ' + (ls('bf') || '') + '\nID: ' + ID + '\nModel: ' + MODEL;
+      if (navigator.share) return navigator.share({ text: t }).catch(function () {});
+      try { navigator.clipboard.writeText(t); besked('Kopieret – sæt det ind i en besked til K Snerydning'); } catch (e) {}
+      return;
+    }
+    if (h === 'send') {
+      if (document.getElementById('bn')) {
+        var bn = document.getElementById('bn').value.trim(), bf = document.getElementById('bf').value.trim();
+        if (!bn || !bf) return visTilmeld('Skriv dit navn og firma først.');
+        ls('bn', bn.slice(0, 40)); ls('bf', bf.slice(0, 40));
+      }
+      a.textContent = 'Sender…'; a.disabled = true;
+      return licens().then(function (r) {
+        if (ls('n')) return tegn();
+        visTilmeld(r && r.besked ? r.besked : 'Det lykkedes ikke. Prøv igen.');
+        if (r && r.inv && r.inv !== 'graense') { ls('afvist', ls('inv')); ls('inv', null); }   // brugt/udløbet/annulleret: kræver ny QR-kode
+      }).catch(function () { visTilmeld('Ingen forbindelse – prøv igen.'); });
+    }
+  });
+
+  // ---------- Start ----------
+  tjekPlacering().then(function () {
+    tegn();
+    if (ls('n')) licens().then(function () { tegn(); if (koerer()) aabnKort(); }).catch(function () { tegn(); });
+  });
+  // Tjek godkendelse jævnligt, mens appen er åben (oftere, når den venter)
+  setInterval(function () {
+    if (document.hidden || !ls('n')) return;
+    licens().then(function () { if (!kortAaben) tegn(); }).catch(function () {});
+  }, 60000);
+  window.addEventListener('online', function () { if (!kortAaben) tegn(); });
+  window.addEventListener('offline', function () { if (!kortAaben) tegn(); });
+})();
+</script>
+</body>
+</html>
