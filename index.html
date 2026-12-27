@@ -97,7 +97,7 @@
 (function () {
   'use strict';
   var API = 'https://script.google.com/macros/s/AKfycbxeMqZuDAsRULdd-Zx0_SBW5E1e_m_0dipHX9VNzfOsLcTtGXFfzhuT-FeR24aCAEEM/exec';
-  var VERSION = '25.12h';
+  var VERSION = '27.12a';
   var MAKS_KOERSEL_MS = 14 * 3600e3, LAAS_MS = 5 * 60e3, INGEN_FIX_MS = 60e3, INGEN_NET_MS = 120e3;
 
   // ---------- Lager ----------
@@ -420,6 +420,7 @@
       linje('wakeLock' in navigator, true, 'Skærmen holdes tændt under kørsel' + ('wakeLock' in navigator ? '' : ' – opdatér telefonen')) +
       linje(navigator.onLine, true, 'Internet') + '</div>' +
       '<button class="k mk" data-a="tjek">🔄  Tjek godkendelse</button>' +
+      '<button class="k mk" data-a="hjaelp">❓  Sådan bruger du K Snerydning</button>' +
       '<div class="lille">Version ' + VERSION + ' · opdateres af sig selv · ID ' + esc(ID) + '</div>';
     visSkaerm(h);
   }
@@ -444,6 +445,46 @@
     return '<div class="l">' + i + '<span class="t">' + esc(t) + '</span>' + (knap ? '<button class="fix" data-a="' + a + '">' + esc(knap) + '</button>' : '') + '</div>';
   }
   function visSkaerm(h) { app.innerHTML = '<div>' + h + '</div>'; }
+
+  // ---------- Hjælp til chaufføren (kort og enkel) ----------
+  function visHjaelp() {
+    var afsnit = function (titel, punkter) {
+      return '<div class="tj"><h3>' + titel + '</h3>' + punkter.map(function (t) {
+        return '<div style="margin:6px 0;line-height:1.4">' + t + '</div>';
+      }).join('') + '</div>';
+    };
+    visSkaerm('<h2 style="margin:4px 0 10px">❓ Sådan bruger du K Snerydning</h2>' +
+      afsnit('Før du kører', [
+        '▶ Tryk <b>Start kørsel</b>. Din position sendes kun, mens du kører – og kun mens appen er åben.',
+        'Lad skærmen være tændt og appen åben. Telefonen holder selv skærmen tændt.',
+        'Tryk <b>⏹ Stop kørsel</b>, når du er færdig. Glemmer du det, stopper den selv efter 14 timer.'
+      ]) +
+      afsnit('Husene', [
+        'Kør bare – huse, du rydder, bliver <b>klaret af sig selv</b>.',
+        'Blev et hus ikke klaret? Tryk på nålen → <b>✓ Klaret</b>. Forkert hus? Tryk <b>↶ Fortryd</b>.',
+        'Rød nål = OBS. Læs bemærkningen i panelet, når du trykker på nålen.'
+      ]) +
+      afsnit('Kunder med tid', [
+        'Første gang hos en kunde med tid spørger kortet <b>⏱ Første besøg</b>. Tryk <b>Start tid</b>, og kør hele kanten rundt – så lærer kortet området.',
+        'Næste gang måles tiden af sig selv, når du er inde i området. Kortet spørger ikke igen.',
+        'Tiden stopper selv 2 min efter, du har forladt området, eller hvis du kører over 65 km/t i mere end 1 min.'
+      ]) +
+      afsnit('Ruter', [
+        'Kør bare ad ruten – den starter og tæller af sig selv, uanset hvilken vej du kører.',
+        'Står ruten til <b>begge retninger</b>, skal du køre den både ud og hjem (én vej = 50 %).',
+        'Turkis linje = rute der mangler. Grå linje = kørt.'
+      ]) +
+      afsnit('Stier', [
+        '<b>Orange stiplet linje</b> = en sti, du skal huske. Tryk på linjen eller på kundens nål for at se noten, fx “Bag garagen – husk trappen”.'
+      ]) +
+      afsnit('Menuen ☰', [
+        'Øverst til højre: Spor, Kun manglende, Hele området, Følg mig og Ny runde.',
+        '⌂ fører dig tilbage til forsiden.'
+      ]) +
+      '<button class="k b" data-a="tilbage">Tilbage</button>' +
+      '<div class="lille">Lavet og vedligeholdt af Brian</div>');
+    window.scrollTo(0, 0);
+  }
 
   // ---------- Tegnet vejledning: læg appen på hjemmeskærmen (iPhone/Safari) ----------
   var RING = 'fill="none" stroke="#F97316" stroke-width="4" class="puls"';
@@ -603,6 +644,7 @@
     if (h === 'plac') return placering === 'denied' ? visPlaceringHjaelp() : spoergPlacering(false);
     if (h === 'provigen') return tjekPlacering().then(function () { spoergPlacering(false); });
     if (h === 'tilbage') return tegn();
+    if (h === 'hjaelp') return visHjaelp();
     if (h === 'inst') return visInstaller();
     if (h === 'installer' && installPrompt) { installPrompt.prompt(); installPrompt = null; return; }
     if (h === 'andenios') { visNyIos = !visNyIos; visInstaller(); window.scrollTo(0, 0); return; }
