@@ -97,7 +97,7 @@
 (function () {
   'use strict';
   var API = 'https://script.google.com/macros/s/AKfycbxeMqZuDAsRULdd-Zx0_SBW5E1e_m_0dipHX9VNzfOsLcTtGXFfzhuT-FeR24aCAEEM/exec';
-  var VERSION = '28.12a';
+  var VERSION = '28.12b';
   var MAKS_KOERSEL_MS = 14 * 3600e3, LAAS_MS = 5 * 60e3, INGEN_FIX_MS = 60e3, INGEN_NET_MS = 120e3;
 
   // ---------- Lager ----------
@@ -281,6 +281,7 @@
   window.KSW_BRIDGE = {
     nr: function () { var l = gemtLic(); return l && l.nr ? String(l.nr) : ''; },
     mobil: function () { return true; },          // kortet skjuler ➤ Navigér
+    koerer: function () { return koerer(); },     // rutehjælp: en telefon får kun huse, når kørslen er startet
     navigate: function () {},
     home: function () { lukKort(); },
     menuIBjaelke: function () { return true; },   // ☰ står her i bjælken, til højre for ⌂
