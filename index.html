@@ -97,7 +97,7 @@
 (function () {
   'use strict';
   var API = 'https://script.google.com/macros/s/AKfycbxeMqZuDAsRULdd-Zx0_SBW5E1e_m_0dipHX9VNzfOsLcTtGXFfzhuT-FeR24aCAEEM/exec';
-  var VERSION = '27.12a';
+  var VERSION = '27.12b';
   var MAKS_KOERSEL_MS = 14 * 3600e3, LAAS_MS = 5 * 60e3, INGEN_FIX_MS = 60e3, INGEN_NET_MS = 120e3;
 
   // ---------- Lager ----------
@@ -404,7 +404,7 @@
     if (!lic) return visVenter();
     // 3) Godkendt: forside
     var k = koerer(), ok = !mangler().length, spaer = ok ? '' : ' style="opacity:.4"';
-    var h = hoved(lic) + statusFeltHtml();
+    var h = hoved(lic) + nyhKort(lic) + statusFeltHtml();
     sidstFelt = statusFeltHtml();
     if (k) {
       h += '<button class="k b" data-a="kort"' + spaer + '>🗺  Åbn snekortet</button><button class="k r" data-a="stop">⏹  Stop kørsel</button>';
@@ -445,6 +445,18 @@
     return '<div class="l">' + i + '<span class="t">' + esc(t) + '</span>' + (knap ? '<button class="fix" data-a="' + a + '">' + esc(knap) + '</button>' : '') + '</div>';
   }
   function visSkaerm(h) { app.innerHTML = '<div>' + h + '</div>'; }
+
+  // ---------- Nyheder (fra fanen Nyheder i licens-arket) – vises én gang, til der trykkes OK ----------
+  function nyhSet() { try { return JSON.parse(ls('nyh') || '[]'); } catch (e) { return []; } }
+  function nyhNye(l) { var set = nyhSet(); return ((l && l.nyh) || []).filter(function (n) { return set.indexOf(n.id) < 0; }); }
+  function nyhKort(l) {
+    var nye = nyhNye(l);
+    if (!nye.length) return '';
+    return '<div class="tj" style="border:2px solid #38BDF8"><h3>📰 Nyt i K Snerydning</h3>' + nye.map(function (n) {
+      return '<div style="margin:8px 0"><b>' + esc(n.t || 'Nyhed') + '</b><div style="white-space:pre-line;line-height:1.4;margin-top:4px">' +
+        esc(n.x || '') + '</div></div>';
+    }).join('') + '<button class="k g" data-a="nyhok">OK, forstået</button></div>';
+  }
 
   // ---------- Hjælp til chaufføren (kort og enkel) ----------
   function visHjaelp() {
@@ -645,6 +657,12 @@
     if (h === 'provigen') return tjekPlacering().then(function () { spoergPlacering(false); });
     if (h === 'tilbage') return tegn();
     if (h === 'hjaelp') return visHjaelp();
+    if (h === 'nyhok') {
+      var set = nyhSet();
+      nyhNye(lic).forEach(function (n) { set.push(n.id); });
+      ls('nyh', JSON.stringify(set.slice(-60)));
+      return tegn();
+    }
     if (h === 'inst') return visInstaller();
     if (h === 'installer' && installPrompt) { installPrompt.prompt(); installPrompt = null; return; }
     if (h === 'andenios') { visNyIos = !visNyIos; visInstaller(); window.scrollTo(0, 0); return; }
