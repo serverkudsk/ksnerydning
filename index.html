@@ -79,9 +79,18 @@
 <body>
 <div id="app" class="side"></div>
 <div id="kortside">
-  <div id="bjaelke"><span class="t" id="bjT"></span><button id="bjRet" style="background:#fff;color:#B91C1C;display:none">Ret</button><button id="bjStop" style="background:rgba(0,0,0,.28);color:#fff;display:none">⏹ Stop</button><button id="bjHjem" style="background:rgba(0,0,0,.28);color:#fff">⌂</button><button id="bjMenu" aria-label="Menu" style="background:rgba(0,0,0,.28);color:#fff;font-size:18px;padding:5px 12px">☰</button></div>
+  <div id="bjaelke"><span class="t" id="bjT"></span><button id="bjRet" style="background:#fff;color:#B91C1C;display:none">Ret</button><button id="bjStart" style="background:#16A34A;color:#fff;display:none;font-size:16px;padding:8px 14px">▶ Start</button><button id="bjStop" style="background:#DC2626;color:#fff;display:none;font-size:16px;padding:8px 14px">⏹ Stop</button><button id="bjHjem" style="background:rgba(0,0,0,.28);color:#fff">⌂</button><button id="bjMenu" aria-label="Menu" style="background:rgba(0,0,0,.28);color:#fff;font-size:18px;padding:5px 12px">☰</button></div>
   <div id="venter">Henter kortet…</div>
   <iframe id="kort" title="Snekort" allow="geolocation; screen-wake-lock"></iframe>
+  <div id="paamind" style="position:absolute;left:0;right:0;bottom:0;top:calc(env(safe-area-inset-top) + 46px);z-index:5;display:none;
+       background:rgba(15,23,42,.92);align-items:center;justify-content:center;text-align:center;padding:26px"><div class="boks" style="max-width:360px">
+    <div style="font-size:48px" class="puls">🚗</div>
+    <div style="font-size:23px;font-weight:800;color:#fff">Du kører – men kørslen er ikke startet</div>
+    <div style="color:#CBD5E1;font-size:16px;margin-top:8px">Husene bliver ikke klaret, og din position sendes ikke.</div>
+    <button class="k g" id="paamindStart">▶  Start kørsel</button>
+    <button class="k gr" id="paamindNej">Ikke nu</button>
+    <div class="lille">Spørger igen om 10 min, hvis du stadig kører uden Start.</div>
+  </div></div>
   <div id="laas"><div class="boks">
     <div style="font-size:44px">📵</div>
     <div style="font-size:22px;font-weight:800;color:#fff">Kortet er låst</div>
@@ -97,7 +106,7 @@
 (function () {
   'use strict';
   var API = 'https://script.google.com/macros/s/AKfycbxeMqZuDAsRULdd-Zx0_SBW5E1e_m_0dipHX9VNzfOsLcTtGXFfzhuT-FeR24aCAEEM/exec';
-  var VERSION = '28.12b';
+  var VERSION = '01.01b';
   var MAKS_KOERSEL_MS = 14 * 3600e3, LAAS_MS = 5 * 60e3, INGEN_FIX_MS = 60e3, INGEN_NET_MS = 120e3;
 
   // ---------- Lager ----------
@@ -174,6 +183,7 @@
   function startKoersel() {
     ls('koerer', '1'); ls('start', Date.now());
     nulstilProblem();
+    skjulPaamind(); sidstHurtig = 0; hurtigFra = 0;
     aabnKort();
   }
   function stopKoersel() {
@@ -197,10 +207,31 @@
     var R = 6371000, r = Math.PI / 180, x = (d - b) * r * Math.cos((a + c) / 2 * r), y = (c - a) * r;
     return Math.sqrt(x * x + y * y) * R;
   }
+  // ---------- Kører uden Start? (kun på kortet – der sendes intet, før chaufføren selv trykker Start) ----------
+  var HURTIG_MS = 4.2, hurtigFra = 0, sidstHurtig = 0, paamindIgen = 0, forrigeFix = null;
+  function udenStart() { return !koerer() && kortAaben && Date.now() - sidstHurtig < 60000; }
+  function tjekFart(c, spd) {
+    var t = Date.now(), v = spd;
+    if ((v == null || isNaN(v)) && forrigeFix && t - forrigeFix[0] >= 1000) v = afstand(forrigeFix[1], forrigeFix[2], c.latitude, c.longitude) / ((t - forrigeFix[0]) / 1000);
+    forrigeFix = [t, c.latitude, c.longitude];
+    if (koerer() || !kortAaben || v == null) { hurtigFra = 0; return; }
+    if (v > HURTIG_MS && (c.accuracy || 0) <= 50) {
+      if (!hurtigFra) hurtigFra = t;
+      if (t - hurtigFra >= 10000) { sidstHurtig = t; if (t >= paamindIgen) visPaamind(); }
+    } else if (v < 3) hurtigFra = 0;
+  }
+  function visPaamind() {
+    var el = document.getElementById('paamind');
+    if (el.style.display === 'flex') return;
+    el.style.display = 'flex';
+    try { if (navigator.vibrate) navigator.vibrate([400, 200, 400]); } catch (e) {}
+  }
+  function skjulPaamind() { document.getElementById('paamind').style.display = 'none'; }
   function nyPos(p) {
     geoFejl = 0;
     sidsteFix = Date.now();
     var c = p.coords, spd = c.speed == null ? null : c.speed, hdg = c.heading != null && spd > 1 ? c.heading : 0;
+    tjekFart(c, spd);
     try { var w = document.getElementById('kort').contentWindow; if (w && w.ownPos) w.ownPos(c.latitude, c.longitude, hdg, c.accuracy || 0, spd); } catch (e) {}
     if (!koerer() || document.hidden) return;
     var t = Date.now();
@@ -277,13 +308,14 @@
   });
 
   // ---------- Kortet ----------
-  var kortAaben = false, kortHentet = false;
+  var kortAaben = false, kortHentet = false, hjaelpFraKort = false;
   window.KSW_BRIDGE = {
     nr: function () { var l = gemtLic(); return l && l.nr ? String(l.nr) : ''; },
     mobil: function () { return true; },          // kortet skjuler ➤ Navigér
     koerer: function () { return koerer(); },     // rutehjælp: en telefon får kun huse, når kørslen er startet
     navigate: function () {},
     home: function () { lukKort(); },
+    hjaelp: function () { hjaelpFraKort = true; skjulPaamind(); lukKort(); visHjaelp(); },   // ❓ i kortets ☰ Menu
     menuIBjaelke: function () { return true; },   // ☰ står her i bjælken, til højre for ⌂
     menuStatus: function (aaben) { document.getElementById('bjMenu').style.background = aaben ? '#2563EB' : 'rgba(0,0,0,.28)'; }
   };
@@ -324,8 +356,17 @@
   document.getElementById('bjRet').onclick = function () { hjaelpSkaerm(problemNu || ''); };
   document.getElementById('laasRet').onclick = function () { hjaelpSkaerm(problemNu || ''); };
   document.getElementById('bjStop').onclick = function () { stopKoersel(); visBjaelke(); };
+  function startFraKort() {
+    if (spaerret()) return;
+    startKoersel(); skjulPaamind(); visBjaelke();
+    besked('▶ Kørslen er startet', 3000);
+  }
+  document.getElementById('bjStart').onclick = startFraKort;
+  document.getElementById('paamindStart').onclick = startFraKort;
+  document.getElementById('paamindNej').onclick = function () { paamindIgen = Date.now() + 10 * 60000; skjulPaamind(); };
   document.getElementById('laasStop').onclick = function () { stopKoersel(); visBjaelke(); };
-  document.getElementById('bjHjem').onclick = function () { lukKort(); };
+  var forsideValgt = false;   // ⌂ trykket: bliv på forsiden (kortet åbnes ikke af sig selv igen, før appen åbnes på ny)
+  document.getElementById('bjHjem').onclick = function () { forsideValgt = true; skjulPaamind(); lukKort(); };
   document.getElementById('bjMenu').onclick = function () {
     try { var w = document.getElementById('kort').contentWindow; if (w && w.ksMenu) w.ksMenu(); } catch (e) {}
   };
@@ -335,7 +376,11 @@
     var k = koerer(), p = problemNu;
     document.getElementById('bjRet').style.display = k && p ? '' : 'none';
     document.getElementById('bjStop').style.display = k ? '' : 'none';
-    if (!k) { bj.style.background = '#334155'; t.textContent = '⚪ Kørsel stoppet – sender ikke'; }
+    document.getElementById('bjStart').style.display = k ? 'none' : '';
+    var glemt = !k && udenStart();
+    t.className = glemt ? 't puls' : 't';
+    if (glemt) { bj.style.background = '#C2410C'; t.textContent = '⚠ Du kører – tryk Start'; }
+    else if (!k) { bj.style.background = '#334155'; t.textContent = '⚪ Kørsel stoppet'; }
     else if (!p) { bj.style.background = '#15803D'; t.textContent = '🟢 Kørsel i gang'; }
     else { bj.style.background = '#B91C1C'; var m = problemMin(); t.textContent = '⚠ ' + p + (m >= 1 ? ' i ' + m + ' min' : ''); }
     var l = k && laast();
@@ -411,7 +456,7 @@
       h += '<button class="k b" data-a="kort"' + spaer + '>🗺  Åbn snekortet</button><button class="k r" data-a="stop">⏹  Stop kørsel</button>';
     } else {
       h += '<button class="k g" data-a="start"' + spaer + '>▶  Start kørsel</button>' +
-           '<button class="k gr" data-a="kort"' + spaer + '>Se kortet uden kørsel</button>';
+           '<button class="k gr" data-a="kort"' + spaer + '>🗺  Åbn kortet</button>';
     }
     if (!ok) h += '<div class="fejl">Kortet kan først åbnes, når alle punkter herunder er grønne.</div>';
     h += '<div class="tj"><h3>Tjek af telefonen</h3>' +
@@ -469,9 +514,11 @@
     };
     visSkaerm('<h2 style="margin:4px 0 10px">❓ Sådan bruger du K Snerydning</h2>' +
       afsnit('Før du kører', [
-        '▶ Tryk <b>Start kørsel</b>. Din position sendes kun, mens du kører – og kun mens appen er åben.',
+        'Appen åbner kortet af sig selv, når alle punkter i tjekket er grønne.',
+        'Tryk <b>▶ Start</b> øverst, når du kører. Din position sendes kun, mens kørslen er startet – og kun mens appen er åben.',
+        'Glemmer du Start, siger telefonen til, når du kører over 15 km/t.',
         'Lad skærmen være tændt og appen åben. Telefonen holder selv skærmen tændt.',
-        'Tryk <b>⏹ Stop kørsel</b>, når du er færdig. Glemmer du det, stopper den selv efter 14 timer.'
+        'Tryk <b>⏹ Stop</b> øverst, når du er færdig. Glemmer du det, stopper den selv efter 14 timer.'
       ]) +
       afsnit('Husene', [
         'Kør bare – huse, du rydder, bliver <b>klaret af sig selv</b>.',
@@ -492,7 +539,7 @@
         '<b>Orange stiplet linje</b> = en sti, du skal huske. Tryk på linjen eller på kundens nål for at se noten, fx “Bag garagen – husk trappen”.'
       ]) +
       afsnit('Menuen ☰', [
-        'Alle knapper ligger i ☰ Menu: Spor, Kun manglende, Hele området, Følg mig, Rutehjælp, Auto-zoom, Luftfoto og Ny runde.',
+        'Alle knapper ligger i ☰ Menu: Spor, Kun manglende, Hele området, Følg mig, Rutehjælp, Auto-zoom, Luftfoto, 📰 Nyheder og ❓ Hjælp.',
         'Tryk ☆ ud for en knap for at lægge den fremme på kortet – ★ fjerner den igen.',
         '<b>🔍 Auto-zoom</b>: kortet zoomer selv efter farten. Zoomer du selv, tager den over igen efter 30 sek.',
         '<b>🛰 Luftfoto</b>: viser luftfoto i stedet for kortet.',
@@ -660,7 +707,10 @@
     if (h === 'kort') { if (spaerret()) return; return aabnKort(); }
     if (h === 'plac') return placering === 'denied' ? visPlaceringHjaelp() : spoergPlacering(false);
     if (h === 'provigen') return tjekPlacering().then(function () { spoergPlacering(false); });
-    if (h === 'tilbage') return tegn();
+    if (h === 'tilbage') {
+      if (hjaelpFraKort && !mangler().length) { hjaelpFraKort = false; return aabnKort(); }   // hjælpen blev åbnet fra kortet
+      hjaelpFraKort = false; return tegn();
+    }
     if (h === 'hjaelp') return visHjaelp();
     if (h === 'nyhok') {
       var nyL = LIC && LIC.nyh ? LIC.nyh : [];
@@ -668,6 +718,7 @@
       ls('nyh', JSON.stringify(nyhSet().slice(-60)));
       var kortEl = document.getElementById('nyhKort');
       if (kortEl) kortEl.remove();
+      if (!forsideValgt && !mangler().length) aabnKort();
       return;
     }
     if (h === 'inst') return visInstaller();
@@ -704,7 +755,11 @@
   // ---------- Start ----------
   tjekPlacering().then(function () {
     tegn();
-    if (ls('n')) licens().then(function () { tegn(); if (koerer() && !mangler().length) aabnKort(); }).catch(function () { tegn(); });
+    // Alt grønt: kortet åbnes af sig selv. Nye nyheder vises først på forsiden (OK åbner kortet)
+    if (ls('n')) licens().then(function () {
+      tegn();
+      if (LIC && LIC.ok && !mangler().length && (koerer() || !nyhNye(LIC).length)) aabnKort();
+    }).catch(function () { tegn(); });
   });
   // Tjek godkendelse jævnligt, mens appen er åben (oftere, når den venter)
   setInterval(function () {
