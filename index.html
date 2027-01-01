@@ -106,7 +106,7 @@
 (function () {
   'use strict';
   var API = 'https://script.google.com/macros/s/AKfycbxeMqZuDAsRULdd-Zx0_SBW5E1e_m_0dipHX9VNzfOsLcTtGXFfzhuT-FeR24aCAEEM/exec';
-  var VERSION = '01.01b';
+  var VERSION = '01.01d';
   var MAKS_KOERSEL_MS = 14 * 3600e3, LAAS_MS = 5 * 60e3, INGEN_FIX_MS = 60e3, INGEN_NET_MS = 120e3;
 
   // ---------- Lager ----------
@@ -455,8 +455,8 @@
     if (k) {
       h += '<button class="k b" data-a="kort"' + spaer + '>🗺  Åbn snekortet</button><button class="k r" data-a="stop">⏹  Stop kørsel</button>';
     } else {
-      h += '<button class="k g" data-a="start"' + spaer + '>▶  Start kørsel</button>' +
-           '<button class="k gr" data-a="kort"' + spaer + '>🗺  Åbn kortet</button>';
+      // Start ligger i bjælken øverst på kortet – forsiden har kun vejen ind til kortet
+      h += '<button class="k b" data-a="kort"' + spaer + '>🗺  Åbn kortet</button>';
     }
     if (!ok) h += '<div class="fejl">Kortet kan først åbnes, når alle punkter herunder er grønne.</div>';
     h += '<div class="tj"><h3>Tjek af telefonen</h3>' +
@@ -466,7 +466,7 @@
       linje('wakeLock' in navigator, true, 'Skærmen holdes tændt under kørsel' + ('wakeLock' in navigator ? '' : ' – opdatér telefonen')) +
       linje(navigator.onLine, true, 'Internet') + '</div>' +
       '<button class="k mk" data-a="tjek">🔄  Tjek godkendelse</button>' +
-      '<button class="k mk" data-a="hjaelp">❓  Sådan bruger du K Snerydning</button>' +
+      // ❓ Hjælp ligger i kortets ☰ Menu
       '<div class="lille">Version ' + VERSION + ' · opdateres af sig selv · ID ' + esc(ID) + '</div>';
     visSkaerm(h);
   }
@@ -754,11 +754,14 @@
 
   // ---------- Start ----------
   tjekPlacering().then(function () {
-    tegn();
+    // Alt var grønt sidst: vis "Åbner kortet…" i stedet for forsiden, mens godkendelsen tjekkes
+    var gl = gemtLic();
+    if (ls('n') && gl && !mangler().length) visSkaerm(hoved(gl) + '<div class="lille" style="font-size:17px;margin-top:26px">Åbner kortet…</div>');
+    else tegn();
     // Alt grønt: kortet åbnes af sig selv. Nye nyheder vises først på forsiden (OK åbner kortet)
     if (ls('n')) licens().then(function () {
-      tegn();
       if (LIC && LIC.ok && !mangler().length && (koerer() || !nyhNye(LIC).length)) aabnKort();
+      else tegn();
     }).catch(function () { tegn(); });
   });
   // Tjek godkendelse jævnligt, mens appen er åben (oftere, når den venter)
