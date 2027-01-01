@@ -106,7 +106,7 @@
 (function () {
   'use strict';
   var API = 'https://script.google.com/macros/s/AKfycbxeMqZuDAsRULdd-Zx0_SBW5E1e_m_0dipHX9VNzfOsLcTtGXFfzhuT-FeR24aCAEEM/exec';
-  var VERSION = '01.01d';
+  var VERSION = '01.01e';
   var MAKS_KOERSEL_MS = 14 * 3600e3, LAAS_MS = 5 * 60e3, INGEN_FIX_MS = 60e3, INGEN_NET_MS = 120e3;
 
   // ---------- Lager ----------
@@ -329,8 +329,26 @@
     if (koerer()) holdVaagen();
     visBjaelke();
     if (kortHentet) return;
-    var url = API + '?action=html&d=' + encodeURIComponent(ID) + '&n=' + encodeURIComponent(ls('n') || '') + '&t=' + encodeURIComponent(lic.nr || '');
-    fetch(url, { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (html) {
+    // Kortsiden gemmes på telefonen. Er koden uændret, sender serveren kun de friske data (CFG) – meget mindre at hente.
+    var gemtSide = null, gemtKode = '';
+    try { gemtSide = localStorage.getItem('ksw_side'); gemtKode = localStorage.getItem('ksw_sidekode') || ''; } catch (e) {}
+    if (!gemtSide || !/^var CFG = .*;$/m.test(gemtSide)) gemtKode = '-';
+    var url = API + '?action=html&d=' + encodeURIComponent(ID) + '&n=' + encodeURIComponent(ls('n') || '') + '&t=' + encodeURIComponent(lic.nr || '') +
+      '&kode=' + encodeURIComponent(gemtKode);
+    fetch(url, { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (svar) {
+      var html = svar;
+      if (/^SAMME\n/.test(svar)) {
+        var cfg = svar.slice(6).trim();
+        if (!/^\{/.test(cfg)) throw new Error('ikke en side');
+        html = gemtSide.replace(/^var CFG = .*;$/m, function () { return 'var CFG = ' + cfg + ';'; });
+      } else if (/^KODE [0-9a-f]+\n/.test(svar)) {
+        var nl = svar.indexOf('\n');
+        html = svar.slice(nl + 1);
+        if (/<html/i.test(html) && /^var CFG = .*;$/m.test(html)) {
+          try { localStorage.setItem('ksw_side', html); localStorage.setItem('ksw_sidekode', svar.slice(5, nl)); }
+          catch (e) { try { localStorage.removeItem('ksw_side'); localStorage.removeItem('ksw_sidekode'); } catch (e2) {} }
+        }
+      }
       if (!/<html/i.test(html)) throw new Error('ikke en side');
       if (/ikke godkendt/i.test(html) && html.length < 2000) throw new Error('ikke godkendt');
       // Broen til kortet (som tablettens app): nr, mobil, home
